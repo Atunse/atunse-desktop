@@ -1,72 +1,132 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { StatusBar } from "./components/StatusBar";
+import { Wordmark } from "./components/Wordmark";
+import {
+  deriveRelayState,
+  emergencyStop,
+  getRelayStatus,
+  getSystemSnapshot,
+  isTauriRuntime,
+  type RelayStateName,
+  type RelayStatus,
+  type SystemSnapshot,
+} from "./ipc";
+import { HomeView } from "./views/HomeView";
 
-type SystemSnapshot = {
-  os_name: string;
-  os_version: string;
-  host_name: string;
-  cpu_count: number;
-  total_memory_mb: number;
-  used_memory_mb: number;
-};
-
-type RelayStatus = {
-  connected: boolean;
-  ai_in_control: boolean;
-  emergency_stopped: boolean;
-};
+type Tab = "home" | "activity" | "permissions";
 
 export default function App() {
-  const [sys, setSys] = useState<SystemSnapshot | null>(null);
-  const [status, setStatus] = useState<RelayStatus>({
+  const [tab, setTab] = useState<Tab>("home");
+  const [snapshot, setSnapshot] = useState<SystemSnapshot | null>(null);
+  const [relay, setRelay] = useState<RelayStatus>({
     connected: false,
     ai_in_control: false,
     emergency_stopped: false,
   });
+  const [stopping, setStopping] = useState(false);
+  const [stopFailed, setStopFailed] = useState(false);
+  const isPreview = !isTauriRuntime();
 
   useEffect(() => {
-    void invoke<SystemSnapshot>("get_system_snapshot").then(setSys).catch(() => {});
-    void invoke<RelayStatus>("get_relay_status").then(setStatus).catch(() => {});
+    void getSystemSnapshot().then(setSnapshot).catch(() => {});
+    void getRelayStatus().then(setRelay).catch(() => {});
   }, []);
 
-  async function handleStop() {
-    const next = await invoke<RelayStatus>("emergency_stop");
-    setStatus(next);
+  const derivedState: RelayStateName = stopping
+    ? "stopping"
+    : stopFailed
+      ? "stop_failed"
+      : deriveRelayState(relay);
+
+  async function handleEmergencyStop() {
+    setStopping(true);
+    setStopFailed(false);
+    try {
+      const next = await emergencyStop();
+      setRelay(next);
+    } catch {
+      setStopFailed(true);
+    } finally {
+      setStopping(false);
+    }
   }
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: 24 }}>
-      <h1 style={{ margin: 0, fontSize: 20 }}>Àtúnṣe Desktop</h1>
-      <p style={{ color: "#666", fontSize: 13 }}>
-        {status.connected ? "Connected to Àtúnṣe relay" : "Disconnected (waiting to pair)"}
-        {status.ai_in_control ? " · AI in control" : ""}
-      </p>
-
-      {sys && (
-        <section style={{ border: "1px solid #ddd", borderRadius: 8, padding: 12, marginTop: 16, fontSize: 13 }}>
-          <div><strong>Host:</strong> {sys.host_name}</div>
-          <div><strong>OS:</strong> {sys.os_name} {sys.os_version}</div>
-          <div><strong>CPU:</strong> {sys.cpu_count} cores</div>
-          <div><strong>RAM:</strong> {sys.used_memory_mb} / {sys.total_memory_mb} MB</div>
-        </section>
-      )}
-
-      <button
-        onClick={handleStop}
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      <header
         style={{
-          marginTop: 16,
-          padding: "8px 16px",
-          borderRadius: 6,
-          border: "none",
-          background: "#dc2626",
-          color: "#fff",
-          fontWeight: 600,
-          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "10px 14px",
+          borderBottom: "1px solid var(--atunse-border)",
+          background: "var(--atunse-bg)",
         }}
-        type="button"
       >
-        Emergency Stop
-      </button>
-    </main>
+        <Wordmark />
+      </header>
+
+      <StatusBar
+        onEmergencyStop={() => void handleEmergencyStop()}
+        state={derivedState}
+        stopping={stopping}
+        summary={
+          relay.emergency_stopped
+            ? "Stopped — deliberate reset required to reconnect."
+            : relay.connected
+              ? "Ready for approved tasks from Àtúnṣe."
+              : "No active task."
+        }
+      />
+
+      <nav
+        aria-label="Desktop sections"
+        style={{
+          display: "flex",
+          borderBottom: "1px solid var(--atunse-border)",
+          background: "var(--atunse-bg)",
+        }}
+      >
+        {(["home", "activity", "permissions"] as Tab[]).map((t) => {
+          const active = tab === t;
+          return (
+            <button
+              aria-current={active ? "page" : undefined}
+              key={t}
+              onClick={() => setTab(t)}
+              style={{
+                flex: 1,
+                padding: "9px 10px",
+                border: "none",
+                borderBottom: active ? "2px solid var(--atunse-accent)" : "2px solid transparent",
+                background: "transparent",
+                color: active ? "var(--atunse-text)" : "var(--atunse-muted)",
+                fontSize: 12,
+                fontWeight: active ? 600 : 500,
+                textTransform: "capitalize",
+                cursor: "pointer",
+              }}
+              type="button"
+            >
+              {t}
+            </button>
+          );
+        })}
+      </nav>
+
+      <main style={{ flex: 1, padding: 14 }}>
+        {tab === "home" && <HomeView isPreview={isPreview} snapshot={snapshot} />}
+        {tab === "activity" && (
+          <p style={{ fontSize: 13, color: "var(--atunse-muted)", margin: 0 }}>
+            No recorded actions yet. Activity view ships in Batch 5.
+          </p>
+        )}
+        {tab === "permissions" && (
+          <p style={{ fontSize: 13, color: "var(--atunse-muted)", margin: 0 }}>
+            All permissions are off by default. Controls ship in Batch 4.
+          </p>
+        )}
+      </main>
+    </div>
   );
 }
