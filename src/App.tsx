@@ -7,16 +7,52 @@ import {
   getRelayStatus,
   getSystemSnapshot,
   isTauriRuntime,
+  type ActivityEntry,
+  type CommandRule,
+  type PermissionKey,
   type RelayStateName,
   type RelayStatus,
   type SystemSnapshot,
 } from "./ipc";
+import { ActivityView } from "./views/ActivityView";
 import { HomeView } from "./views/HomeView";
+import { PairView } from "./views/PairView";
+import { PermissionsView } from "./views/PermissionsView";
+import { SettingsView } from "./views/SettingsView";
 
 type Tab = "home" | "activity" | "permissions";
 
+const DEFAULT_PERMISSIONS: Record<PermissionKey, boolean> = {
+  read_system_logs: false,
+  inspect_browser: false,
+  read_app_controls: false,
+  control_input: false,
+  capture_screen: false,
+};
+
+const PREVIEW_ACTIVITY: ActivityEntry[] = [
+  {
+    action_id: "act-101",
+    task_title: "Check Node version and disk space",
+    wrong: "Routine diagnostic requested",
+    changed: "Read-only check (no edits)",
+    undoable: false,
+    program: "node",
+    args: ["-v"],
+    exit_code: 0,
+    redacted_output: "v22.14.0",
+    timestamp: "14:02",
+    result: "succeeded",
+  },
+];
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [gatewayUrl, setGatewayUrl] = useState("wss://staging-api.kasuvia.com/v1/desktop/ws");
+  const [permissions, setPermissions] = useState<Record<PermissionKey, boolean>>(DEFAULT_PERMISSIONS);
+  const [rules, setRules] = useState<CommandRule[]>([]);
   const [snapshot, setSnapshot] = useState<SystemSnapshot | null>(null);
   const [relay, setRelay] = useState<RelayStatus>({
     connected: false,
@@ -64,6 +100,24 @@ export default function App() {
         }}
       >
         <Wordmark />
+        {deviceId && (
+          <button
+            aria-label="Device settings"
+            onClick={() => setSettingsOpen((prev) => !prev)}
+            style={{
+              padding: "4px 8px",
+              borderRadius: "var(--atunse-radius-sm)",
+              border: "1px solid var(--atunse-border)",
+              background: settingsOpen ? "var(--atunse-surface-2)" : "transparent",
+              color: "var(--atunse-text)",
+              fontSize: 12,
+              cursor: "pointer",
+            }}
+            type="button"
+          >
+            Settings
+          </button>
+        )}
       </header>
 
       <StatusBar
@@ -75,58 +129,90 @@ export default function App() {
             ? "Stopped — deliberate reset required to reconnect."
             : relay.connected
               ? "Ready for approved tasks from Àtúnṣe."
-              : "No active task."
+              : deviceId
+                ? `Paired as ${deviceId} · No active task.`
+                : "Not paired yet."
         }
       />
 
-      <nav
-        aria-label="Desktop sections"
-        style={{
-          display: "flex",
-          borderBottom: "1px solid var(--atunse-border)",
-          background: "var(--atunse-bg)",
-        }}
-      >
-        {(["home", "activity", "permissions"] as Tab[]).map((t) => {
-          const active = tab === t;
-          return (
-            <button
-              aria-current={active ? "page" : undefined}
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                flex: 1,
-                padding: "9px 10px",
-                border: "none",
-                borderBottom: active ? "2px solid var(--atunse-accent)" : "2px solid transparent",
-                background: "transparent",
-                color: active ? "var(--atunse-text)" : "var(--atunse-muted)",
-                fontSize: 12,
-                fontWeight: active ? 600 : 500,
-                textTransform: "capitalize",
-                cursor: "pointer",
-              }}
-              type="button"
-            >
-              {t}
-            </button>
-          );
-        })}
-      </nav>
+      {!deviceId ? (
+        <main style={{ flex: 1, padding: 14 }}>
+          <PairView
+            onPaired={(nextDeviceId, nextGatewayUrl) => {
+              setDeviceId(nextDeviceId);
+              setGatewayUrl(nextGatewayUrl);
+            }}
+          />
+        </main>
+      ) : settingsOpen ? (
+        <main style={{ flex: 1, padding: 14 }}>
+          <SettingsView
+            deviceId={deviceId}
+            gatewayUrl={gatewayUrl}
+            onBack={() => setSettingsOpen(false)}
+            onUnpair={() => {
+              setDeviceId(null);
+              setSettingsOpen(false);
+              setRelay({ connected: false, ai_in_control: false, emergency_stopped: false });
+            }}
+          />
+        </main>
+      ) : (
+        <>
+          <nav
+            aria-label="Desktop sections"
+            style={{
+              display: "flex",
+              borderBottom: "1px solid var(--atunse-border)",
+              background: "var(--atunse-bg)",
+            }}
+          >
+            {(["home", "activity", "permissions"] as Tab[]).map((t) => {
+              const active = tab === t;
+              return (
+                <button
+                  aria-current={active ? "page" : undefined}
+                  key={t}
+                  onClick={() => setTab(t)}
+                  style={{
+                    flex: 1,
+                    padding: "9px 10px",
+                    border: "none",
+                    borderBottom: active ? "2px solid var(--atunse-accent)" : "2px solid transparent",
+                    background: "transparent",
+                    color: active ? "var(--atunse-text)" : "var(--atunse-muted)",
+                    fontSize: 12,
+                    fontWeight: active ? 600 : 500,
+                    textTransform: "capitalize",
+                    cursor: "pointer",
+                  }}
+                  type="button"
+                >
+                  {t}
+                </button>
+              );
+            })}
+          </nav>
 
-      <main style={{ flex: 1, padding: 14 }}>
-        {tab === "home" && <HomeView isPreview={isPreview} snapshot={snapshot} />}
-        {tab === "activity" && (
-          <p style={{ fontSize: 13, color: "var(--atunse-muted)", margin: 0 }}>
-            No recorded actions yet. Activity view ships in Batch 5.
-          </p>
-        )}
-        {tab === "permissions" && (
-          <p style={{ fontSize: 13, color: "var(--atunse-muted)", margin: 0 }}>
-            All permissions are off by default. Controls ship in Batch 4.
-          </p>
-        )}
-      </main>
+          <main style={{ flex: 1, padding: 14 }}>
+            {tab === "home" && <HomeView isPreview={isPreview} snapshot={snapshot} />}
+            {tab === "activity" && (
+              <ActivityView entries={isPreview ? PREVIEW_ACTIVITY : []} isPreview={isPreview} />
+            )}
+            {tab === "permissions" && (
+              <PermissionsView
+                onAddRule={(rule) => setRules((prev) => [...prev, rule])}
+                onRemoveRule={(id) => setRules((prev) => prev.filter((r) => r.id !== id))}
+                onTogglePermission={(key, enabled) =>
+                  setPermissions((prev) => ({ ...prev, [key]: enabled }))
+                }
+                permissions={permissions}
+                rules={rules}
+              />
+            )}
+          </main>
+        </>
+      )}
     </div>
   );
 }
