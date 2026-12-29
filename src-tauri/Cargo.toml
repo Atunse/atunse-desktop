@@ -18,3 +18,5 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 sysinfo = "0.33"
 thiserror = "2"
+tauri-plugin-http = "2"
+tauri-plugin-shell = "2"

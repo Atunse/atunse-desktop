@@ -1,22 +1,27 @@
+import { fetch } from "@tauri-apps/plugin-http";
+
 /**
  * Desktop configuration loaded from the gateway bootstrap endpoint.
  *
  * The desktop app calls GET /v1/desktop/config on startup to receive its
  * gatewayUrl and appUrl from the server instead of baking them in at build
- * time. Build-time VITE_DESKTOP_* variables are removed; local development
- * uses the same bootstrap mechanism with a local gateway.
+ * time. The local, staging, or production build profile selects the bootstrap
+ * gateway and fallback URLs.
  *
  * The bootstrap endpoint is unauthenticated and returns:
  *   { gatewayUrl?: string; appUrl?: string }
  *
- * Missing fields fall back to the built-in defaults for each build type
- * (DEV vs production build). This keeps local development working without
- * any environment configuration.
+ * Missing fields fall back to the built-in defaults for the selected profile.
  */
 
-const LOCAL_DEFAULTS = {
+export const LOCAL_DEFAULTS = {
   gatewayUrl: "http://127.0.0.1:8081",
   appUrl: "http://localhost:4173",
+};
+
+const STAGING_DEFAULTS = {
+  gatewayUrl: "https://staging-api.kasuvia.com",
+  appUrl: "https://staging-app.kasuvia.com",
 };
 
 const PRODUCTION_DEFAULTS = {
@@ -24,15 +29,28 @@ const PRODUCTION_DEFAULTS = {
   appUrl: "https://app.kasuvia.com",
 };
 
-const BUILT_IN_DEFAULTS = import.meta.env.DEV ? LOCAL_DEFAULTS : PRODUCTION_DEFAULTS;
+type BuildProfile = "local" | "staging" | "production";
 
-// The bootstrap URL is the only build-time constant: it points at the gateway
-// on the same address the desktop was opened from. In local dev that is the
-// local gateway; in a built app it is replaced by the production gateway
-// through the electron shell / webview origin.
-const BOOTSTRAP_GATEWAY_URL = import.meta.env.DEV
-  ? LOCAL_DEFAULTS.gatewayUrl
-  : PRODUCTION_DEFAULTS.gatewayUrl;
+// Detect if running in Tauri dev mode
+const isTauriDev = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+const requestedProfile = import.meta.env.VITE_DESKTOP_ENV;
+const BUILD_PROFILE: BuildProfile =
+  requestedProfile === "local" || requestedProfile === "staging" || requestedProfile === "production"
+    ? requestedProfile
+    : isTauriDev || import.meta.env.DEV
+      ? "local"
+      : "production";
+
+const BUILT_IN_DEFAULTS =
+  BUILD_PROFILE === "local"
+    ? LOCAL_DEFAULTS
+    : BUILD_PROFILE === "staging"
+      ? STAGING_DEFAULTS
+      : PRODUCTION_DEFAULTS;
+
+const BOOTSTRAP_GATEWAY_URL =
+  import.meta.env.VITE_GATEWAY_OVERRIDE_URL?.trim() || BUILT_IN_DEFAULTS.gatewayUrl;
 
 export type DesktopConfig = {
   gatewayUrl: string;
@@ -52,9 +70,8 @@ function normalizeBaseUrl(value: string): string {
 /**
  * Load desktop configuration from the gateway bootstrap endpoint.
  *
- * Returns immediately with built-in defaults when the bootstrap request
- * fails so the app can still open in local development without a running
- * gateway.
+ * Uses profile defaults when the bootstrap request fails so the app can still
+ * open if the selected gateway is unavailable.
  */
 export async function loadDesktopConfig(): Promise<DesktopConfig> {
   let bootstrapped: BootstrapResponse = {};
@@ -84,7 +101,7 @@ export async function loadDesktopConfig(): Promise<DesktopConfig> {
   return {
     gatewayUrl: normalizeBaseUrl(bootstrapped.gatewayUrl ?? BUILT_IN_DEFAULTS.gatewayUrl),
     appUrl: normalizeBaseUrl(bootstrapped.appUrl ?? BUILT_IN_DEFAULTS.appUrl),
-    allowEndpointOverrides: import.meta.env.DEV,
+    allowEndpointOverrides: BUILD_PROFILE !== "production",
   };
 }
 

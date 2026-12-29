@@ -1,10 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { loadDesktopConfig, toGatewayWebSocketUrl, type DesktopConfig } from "../config";
+import { fetch } from "@tauri-apps/plugin-http";
+import { open } from "@tauri-apps/plugin-shell";
+import { toGatewayWebSocketUrl, type DesktopConfig, LOCAL_DEFAULTS } from "../config";
 
-const LOCAL_DEV_DEFAULTS = {
-  gatewayUrl: "http://127.0.0.1:8081",
-  appUrl: "http://localhost:4173",
-};
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  if (error !== null && typeof error === "object") {
+    if ("message" in error && typeof error.message === "string") {
+      return error.message;
+    }
+    try {
+      return JSON.stringify(error) ?? String(error);
+    } catch {
+      return String(error);
+    }
+  }
+  return String(error);
+}
 
 export function PairView({
   config,
@@ -16,8 +29,8 @@ export function PairView({
   // Use passed-in config when available; fall back to dev defaults so the UI
   // is interactive immediately while the async bootstrap resolves in App.
   const resolvedConfig = config ?? {
-    gatewayUrl: LOCAL_DEV_DEFAULTS.gatewayUrl,
-    appUrl: LOCAL_DEV_DEFAULTS.appUrl,
+    gatewayUrl: LOCAL_DEFAULTS.gatewayUrl,
+    appUrl: LOCAL_DEFAULTS.appUrl,
     allowEndpointOverrides: true,
   };
   const [gatewayBase, setGatewayBase] = useState(resolvedConfig.gatewayUrl);
@@ -33,6 +46,14 @@ export function PairView({
   const pollRef = useRef<number | null>(null);
 
   const wsUrl = toGatewayWebSocketUrl(gatewayBase.replace(/\/+$/, ""));
+
+  // Sync state when the async bootstrap config arrives from App.
+  useEffect(() => {
+    if (config) {
+      setGatewayBase(config.gatewayUrl);
+      setAppUrl(config.appUrl);
+    }
+  }, [config]);
 
   useEffect(() => {
     return () => {
@@ -113,12 +134,10 @@ export function PairView({
       setSessionId(data.sessionId);
       setUserCode(data.userCode);
       setVerifyUrl(fullVerify);
-      window.open(fullVerify, "_blank", "noopener,noreferrer");
+      await open(fullVerify);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? `${err.message}. Check that the gateway is running or expand Advanced.`
-          : "Could not start automatic pairing.",
+        `${getErrorMessage(err)} (Gateway: ${gatewayBase}). Check that the gateway is running or expand Advanced.`,
       );
     } finally {
       setBusy(false);
@@ -185,14 +204,21 @@ export function PairView({
               {userCode}
             </div>
             {verifyUrl && (
-              <a
-                href={verifyUrl}
-                rel="noreferrer"
-                style={{ display: "inline-block", marginTop: 8, fontSize: 12, color: "var(--atunse-accent)" }}
-                target="_blank"
+              <button
+                onClick={() => void open(verifyUrl)}
+                style={{
+                  marginTop: 8,
+                  fontSize: 12,
+                  color: "var(--atunse-accent)",
+                  border: "none",
+                  background: "transparent",
+                  cursor: "pointer",
+                  textDecoration: "underline",
+                }}
+                type="button"
               >
                 Open approval page again
-              </a>
+              </button>
             )}
             <div style={{ marginTop: 8 }}>
               <button
@@ -293,7 +319,7 @@ export function PairView({
           </form>
         )}
 
-        {DESKTOP_CONFIG.allowEndpointOverrides && advancedOpen && (
+        {resolvedConfig.allowEndpointOverrides && advancedOpen && (
           <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
             <div>
               <label htmlFor="gateway-base" style={{ display: "block", fontSize: 11, color: "var(--atunse-muted)", marginBottom: 3 }}>
