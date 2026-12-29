@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.atunse.desktop",
   "build": {
+    "beforeBuildCommand": "pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -18,7 +19,6 @@
     "security": {
       "csp": "default-src 'self'; connect-src 'self' wss: https:"
     },
-    "withGlobalTauri": true,
-    "deepLinkProtocols": ["atunse"]
+    "withGlobalTauri": true
   }
 }
