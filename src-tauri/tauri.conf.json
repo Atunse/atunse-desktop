@@ -17,6 +17,8 @@
     ],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' wss: https:"
-    }
+    },
+    "withGlobalTauri": true,
+    "deepLinkProtocols": ["atunse"]
   }
 }
