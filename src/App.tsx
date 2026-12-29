@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StatusBar } from "./components/StatusBar";
 import { Wordmark } from "./components/Wordmark";
+import { DESKTOP_CONFIG, toGatewayWebSocketUrl } from "./config";
 import {
   deriveRelayState,
   emergencyStop,
@@ -50,7 +51,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deviceId, setDeviceId] = useState<string | null>(null);
-  const [gatewayUrl, setGatewayUrl] = useState("wss://staging-api.kasuvia.com/v1/desktop/ws");
+  const [gatewayUrl, setGatewayUrl] = useState(toGatewayWebSocketUrl(DESKTOP_CONFIG.gatewayUrl));
   const [permissions, setPermissions] = useState<Record<PermissionKey, boolean>>(DEFAULT_PERMISSIONS);
   const [rules, setRules] = useState<CommandRule[]>([]);
   const [snapshot, setSnapshot] = useState<SystemSnapshot | null>(null);
@@ -64,8 +65,12 @@ export default function App() {
   const isPreview = !isTauriRuntime();
 
   useEffect(() => {
+    const preventContextMenu = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener("contextmenu", preventContextMenu);
     void getSystemSnapshot().then(setSnapshot).catch(() => {});
     void getRelayStatus().then(setRelay).catch(() => {});
+
+    return () => document.removeEventListener("contextmenu", preventContextMenu);
   }, []);
 
   const derivedState: RelayStateName = stopping

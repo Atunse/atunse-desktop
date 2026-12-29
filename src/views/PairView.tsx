@@ -1,19 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-
-const isLocalDev =
-  typeof window !== "undefined" &&
-  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-
-const DEFAULT_GATEWAY_HTTP = isLocalDev ? "http://127.0.0.1:8081" : "https://staging-api.kasuvia.com";
-const DEFAULT_APP_URL = isLocalDev ? "http://localhost:4173" : "https://staging-app.kasuvia.com";
+import { DESKTOP_CONFIG, toGatewayWebSocketUrl } from "../config";
 
 export function PairView({
   onPaired,
 }: {
   onPaired: (deviceId: string, gatewayUrl: string) => void;
 }) {
-  const [gatewayBase, setGatewayBase] = useState(DEFAULT_GATEWAY_HTTP);
-  const [appUrl, setAppUrl] = useState(DEFAULT_APP_URL);
+  const [gatewayBase, setGatewayBase] = useState(DESKTOP_CONFIG.gatewayUrl);
+  const [appUrl, setAppUrl] = useState(DESKTOP_CONFIG.appUrl);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
   const [verifyUrl, setVerifyUrl] = useState<string | null>(null);
@@ -24,7 +18,7 @@ export function PairView({
   const [busy, setBusy] = useState(false);
   const pollRef = useRef<number | null>(null);
 
-  const wsUrl = gatewayBase.replace(/^https:\/\//i, "wss://").replace(/^http:\/\//i, "ws://").replace(/\/+$/, "") + "/v1/desktop/ws";
+  const wsUrl = toGatewayWebSocketUrl(gatewayBase.replace(/\/+$/, ""));
 
   useEffect(() => {
     return () => {
@@ -93,6 +87,12 @@ export function PairView({
       });
       if (!res.ok) {
         throw new Error(`Could not reach Àtúnṣe (${res.status})`);
+      }
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!contentType.toLowerCase().includes("json")) {
+        throw new Error(
+          `Gateway returned ${contentType || "a non-JSON response"} instead of JSON (HTTP ${res.status}). Check the Gateway URL and pairing route.`,
+        );
       }
       const data = (await res.json()) as { sessionId: string; userCode: string; verifyPath: string };
       const fullVerify = `${appUrl.replace(/\/+$/, "")}${data.verifyPath}`;
@@ -224,21 +224,23 @@ export function PairView({
           >
             {manualOpen ? "▾ Enter a code instead" : "▸ Enter a code instead"}
           </button>
-          <button
-            aria-expanded={advancedOpen}
-            onClick={() => setAdvancedOpen((v) => !v)}
-            style={{
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              color: "var(--atunse-muted)",
-              fontSize: 12,
-              cursor: "pointer",
-            }}
-            type="button"
-          >
-            {advancedOpen ? "▾ Advanced" : "▸ Advanced"}
-          </button>
+          {DESKTOP_CONFIG.allowEndpointOverrides && (
+            <button
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((v) => !v)}
+              style={{
+                padding: 0,
+                border: "none",
+                background: "transparent",
+                color: "var(--atunse-muted)",
+                fontSize: 12,
+                cursor: "pointer",
+              }}
+              type="button"
+            >
+              {advancedOpen ? "▾ Advanced" : "▸ Advanced"}
+            </button>
+          )}
         </div>
 
         {manualOpen && (
@@ -277,7 +279,7 @@ export function PairView({
           </form>
         )}
 
-        {advancedOpen && (
+        {DESKTOP_CONFIG.allowEndpointOverrides && advancedOpen && (
           <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
             <div>
               <label htmlFor="gateway-base" style={{ display: "block", fontSize: 11, color: "var(--atunse-muted)", marginBottom: 3 }}>
