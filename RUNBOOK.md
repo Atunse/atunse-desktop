@@ -1,22 +1,22 @@
 # Runbook
 
-## Generate updater signing key
+## Updater signing key
 
 ```powershell
 npx tauri signer generate -w "$HOME\.tauri\atunse.key"
 ```
 
-Saves `~/.tauri/atunse.key` (private) and `~/.tauri/atunse.key.pub` (public).
+Saves private key to `~/.tauri/atunse.key` and public key to `~/.tauri/atunse.key.pub`.
 
-Set in GitHub Actions secrets (`.env` has the same names):
-
+GitHub Actions secrets:
 - `TAURI_SIGNING_PRIVATE_KEY` — contents of `~/.tauri/atunse.key`
-- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — the password entered
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — password entered (blank if empty)
 
-The public key is needed in `src-tauri/tauri.conf.json` under `plugins.updater.pubkey` only if the updater plugin is configured (it is not yet).
+Public key goes in `src-tauri/tauri.conf.json` → `plugins.updater.pubkey` when updater is enabled.
 
-git add .
-git commit -m "..."
-git push -u origin main
+## Release
+
+```powershell
 git tag desktop-v0.1.0
 git push origin desktop-v0.1.0
+```
