@@ -3,7 +3,13 @@ pub mod platform;
 pub mod relay;
 pub mod security;
 
-use platform::{collect_system_snapshot, inspect::{diff_visible_elements, InspectionDiff, UiElement}, SystemSnapshot, DEFAULT_ALLOWED_PREFIXES};
+#[cfg(target_os = "windows")]
+use platform::DEFAULT_ALLOWED_PREFIXES;
+use platform::{
+    collect_system_snapshot,
+    inspect::{diff_visible_elements, InspectionDiff, UiElement},
+    SystemSnapshot,
+};
 use relay::{RelayController, RelayStatus};
 use security::idempotency::{CachedActionResult, IdempotencyStore};
 use serde::{Deserialize, Serialize};
@@ -203,7 +209,7 @@ fn respond_approval(
 #[tauri::command]
 fn run_local_command(
     action_id: String,
-    command: String,
+    _command: String,
     state: State<'_, AppState>,
 ) -> Result<CachedActionResult, String> {
     if state.relay.status().emergency_stopped {
@@ -213,23 +219,24 @@ fn run_local_command(
         return Ok(cached);
     }
 
-    #[cfg(target_os = "windows")]
-    let outcome = {
-        use platform::{windows::WindowsAdapter, PlatformAdapter};
-        WindowsAdapter.run_command(&command, DEFAULT_ALLOWED_PREFIXES)?
-    };
     #[cfg(not(target_os = "windows"))]
-    let outcome = return Err("Command runner is currently implemented for Windows only.".into());
+    return Err("Command runner is currently implemented for Windows only.".into());
 
-    let result = CachedActionResult {
-        action_id,
-        ok: outcome.ok,
-        stdout: outcome.stdout,
-        stderr: outcome.stderr,
-        exit_code: outcome.exit_code,
-    };
-    state.idempotency.record(result.clone());
-    Ok(result)
+    #[cfg(target_os = "windows")]
+    {
+        use platform::{windows::WindowsAdapter, PlatformAdapter};
+
+        let outcome = WindowsAdapter.run_command(&_command, DEFAULT_ALLOWED_PREFIXES)?;
+        let result = CachedActionResult {
+            action_id,
+            ok: outcome.ok,
+            stdout: outcome.stdout,
+            stderr: outcome.stderr,
+            exit_code: outcome.exit_code,
+        };
+        state.idempotency.record(result.clone());
+        Ok(result)
+    }
 }
 
 #[tauri::command]

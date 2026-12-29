@@ -45,6 +45,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: .
+      - name: Upload Linux bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: atunse-desktop-linux
+          path: src-tauri/target/release/bundle/
+          if-no-files-found: error
 
   build-windows:
     runs-on: windows-latest
@@ -70,6 +76,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: .
+      - name: Upload Windows bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: atunse-desktop-windows
+          path: src-tauri/target/release/bundle/
+          if-no-files-found: error
 
   build-macos:
     runs-on: macos-latest
@@ -114,3 +126,10 @@ jobs:
         with:
           projectPath: .
           args: --target universal-apple-darwin
+      - name: Upload macOS bundles
+        if: ${{ env.APPLE_CERTIFICATE != '' && env.APPLE_ID != '' && env.APPLE_PASSWORD != '' && env.APPLE_TEAM_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: atunse-desktop-macos
+          path: src-tauri/target/universal-apple-darwin/release/bundle/
+          if-no-files-found: error
