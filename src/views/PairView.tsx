@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { DESKTOP_CONFIG, toGatewayWebSocketUrl } from "../config";
+import { loadDesktopConfig, toGatewayWebSocketUrl, type DesktopConfig } from "../config";
+
+const LOCAL_DEV_DEFAULTS = {
+  gatewayUrl: "http://127.0.0.1:8081",
+  appUrl: "http://localhost:4173",
+};
 
 export function PairView({
+  config,
   onPaired,
 }: {
+  config: DesktopConfig | null;
   onPaired: (deviceId: string, gatewayUrl: string) => void;
 }) {
-  const [gatewayBase, setGatewayBase] = useState(DESKTOP_CONFIG.gatewayUrl);
-  const [appUrl, setAppUrl] = useState(DESKTOP_CONFIG.appUrl);
+  // Use passed-in config when available; fall back to dev defaults so the UI
+  // is interactive immediately while the async bootstrap resolves in App.
+  const resolvedConfig = config ?? {
+    gatewayUrl: LOCAL_DEV_DEFAULTS.gatewayUrl,
+    appUrl: LOCAL_DEV_DEFAULTS.appUrl,
+    allowEndpointOverrides: true,
+  };
+  const [gatewayBase, setGatewayBase] = useState(resolvedConfig.gatewayUrl);
+  const [appUrl, setAppUrl] = useState(resolvedConfig.appUrl);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
   const [verifyUrl, setVerifyUrl] = useState<string | null>(null);
@@ -224,7 +238,7 @@ export function PairView({
           >
             {manualOpen ? "▾ Enter a code instead" : "▸ Enter a code instead"}
           </button>
-          {DESKTOP_CONFIG.allowEndpointOverrides && (
+          {resolvedConfig.allowEndpointOverrides && (
             <button
               aria-expanded={advancedOpen}
               onClick={() => setAdvancedOpen((v) => !v)}

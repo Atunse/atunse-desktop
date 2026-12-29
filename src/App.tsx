@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StatusBar } from "./components/StatusBar";
 import { Wordmark } from "./components/Wordmark";
-import { DESKTOP_CONFIG, toGatewayWebSocketUrl } from "./config";
+import { loadDesktopConfig, toGatewayWebSocketUrl, type DesktopConfig } from "./config";
 import {
   deriveRelayState,
   emergencyStop,
@@ -51,7 +51,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deviceId, setDeviceId] = useState<string | null>(null);
-  const [gatewayUrl, setGatewayUrl] = useState(toGatewayWebSocketUrl(DESKTOP_CONFIG.gatewayUrl));
+  const [desktopConfig, setDesktopConfig] = useState<DesktopConfig | null>(null);
+  const [gatewayUrl, setGatewayUrl] = useState("");
   const [permissions, setPermissions] = useState<Record<PermissionKey, boolean>>(DEFAULT_PERMISSIONS);
   const [rules, setRules] = useState<CommandRule[]>([]);
   const [snapshot, setSnapshot] = useState<SystemSnapshot | null>(null);
@@ -69,7 +70,10 @@ export default function App() {
     document.addEventListener("contextmenu", preventContextMenu);
     void getSystemSnapshot().then(setSnapshot).catch(() => {});
     void getRelayStatus().then(setRelay).catch(() => {});
-
+    void loadDesktopConfig().then((cfg) => {
+      setDesktopConfig(cfg);
+      setGatewayUrl(toGatewayWebSocketUrl(cfg.gatewayUrl));
+    });
     return () => document.removeEventListener("contextmenu", preventContextMenu);
   }, []);
 
@@ -143,6 +147,7 @@ export default function App() {
       {!deviceId ? (
         <main style={{ flex: 1, padding: 14 }}>
           <PairView
+            config={desktopConfig}
             onPaired={(nextDeviceId, nextGatewayUrl) => {
               setDeviceId(nextDeviceId);
               setGatewayUrl(nextGatewayUrl);
