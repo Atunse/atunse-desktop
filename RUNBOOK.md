@@ -18,5 +18,5 @@ Public key goes in `src-tauri/tauri.conf.json` → `plugins.updater.pubkey` when
 
 ```powershell
 git tag desktop-v0.1.0
-git push origin desktop-v0.1.0
+git push origin -u desktop-v0.1.0
 ```
