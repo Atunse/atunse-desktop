@@ -38,8 +38,6 @@ export function PairView({
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
   const [verifyUrl, setVerifyUrl] = useState<string | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [manualCode, setManualCode] = useState("");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,17 +142,6 @@ export function PairView({
     }
   }
 
-  function handleManualSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const trimmed = manualCode.trim();
-    if (trimmed.length < 4) {
-      setError("Enter a valid pairing code.");
-      return;
-    }
-    onPaired(`dev-${trimmed.slice(0, 6).toLowerCase()}`, wsUrl);
-  }
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <section
@@ -248,23 +235,8 @@ export function PairView({
           </p>
         )}
 
-        <div style={{ marginTop: 12, display: "flex", gap: 14 }}>
-          <button
-            aria-expanded={manualOpen}
-            onClick={() => setManualOpen((v) => !v)}
-            style={{
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              color: "var(--atunse-muted)",
-              fontSize: 12,
-              cursor: "pointer",
-            }}
-            type="button"
-          >
-            {manualOpen ? "▾ Enter a code instead" : "▸ Enter a code instead"}
-          </button>
-          {resolvedConfig.allowEndpointOverrides && (
+        {resolvedConfig.allowEndpointOverrides && (
+          <div style={{ marginTop: 12 }}>
             <button
               aria-expanded={advancedOpen}
               onClick={() => setAdvancedOpen((v) => !v)}
@@ -280,43 +252,7 @@ export function PairView({
             >
               {advancedOpen ? "▾ Advanced" : "▸ Advanced"}
             </button>
-          )}
-        </div>
-
-        {manualOpen && (
-          <form onSubmit={handleManualSubmit} style={{ marginTop: 10, display: "flex", gap: 8 }}>
-            <input
-              autoComplete="off"
-              onChange={(e) => setManualCode(e.target.value)}
-              placeholder="XXXX-XXXX"
-              style={{
-                flex: 1,
-                padding: "7px 10px",
-                borderRadius: "var(--atunse-radius-sm)",
-                border: "1px solid var(--atunse-border)",
-                background: "var(--atunse-bg)",
-                color: "var(--atunse-text)",
-                fontSize: 12,
-                fontFamily: "monospace",
-              }}
-              type="text"
-              value={manualCode}
-            />
-            <button
-              style={{
-                padding: "7px 12px",
-                borderRadius: "var(--atunse-radius-sm)",
-                border: "1px solid var(--atunse-border)",
-                background: "var(--atunse-surface)",
-                color: "var(--atunse-text)",
-                fontSize: 12,
-                cursor: "pointer",
-              }}
-              type="submit"
-            >
-              Pair
-            </button>
-          </form>
+          </div>
         )}
 
         {resolvedConfig.allowEndpointOverrides && advancedOpen && (
